@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shaxmat Trenajor — Chess.com uslubida</title>
+  <style>
+    :root {
+      --bg-dark: #262421;
+      --side-bg: #312e2b;
+      --card-bg: #262421;
+      --btn-bg: #45423f;
+      --btn-hover: #5c5854;
+      --text-light: #f0f0f0;
+      --text-muted: #aaa;
+      --light-sq: #ebecd0;
+      --dark-sq: #779556;
+      --last-move: rgba(246, 246, 105, 0.45);
+      --selected: #f6f669;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-light);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .app {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+      max-width: 1000px;
+      width: 100%;
+    }
+
+    /* Eval Bar */
+    .eval-bar {
+      width: 34px;
+      background: #373431;
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+    .eval-fill {
+      background: #f0f0f0;
+      width: 100%;
+      height: 50%;
+      transition: height 0.3s ease;
+    }
+    .eval-text {
+      position: absolute;
+      width: 100%;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 0;
+      pointer-events: none;
+    }
+    .eval-text.bottom { bottom: 4px; color: #141414; }
+    .eval-text.top { top: 4px; color: #f0f0f0; }
+
+    /* Board Wrapper */
+    .board-wrap {
+      position: relative;
+      width: 560px;
+      height: 560px;
+      flex-shrink: 0;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      width: 100%;
+      height: 100%;
+    }
+    .sq {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 52px;
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+    .sq.light { background: var(--light-sq); }
+    .sq.dark { background: var(--dark-sq); }
+    .sq.last::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--last-move);
+      pointer-events: none;
+    }
+    .sq.selected::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(246, 246, 105, 0.65);
+      pointer-events: none;
+    }
+
+    .piece {
+      position: relative;
+      z-index: 2;
+      filter: drop-shadow(0 1px 1px rgba(0,0,0,0.35));
+    }
+    .piece.white { color: #ffffff; -webkit-text-stroke: 1.5px #222; }
+    .piece.black { color: #1c1c1c; }
+
+    .dot {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.22);
+      z-index: 3;
+      pointer-events: none;
+    }
+    .ring {
+      position: absolute;
+      width: 82%;
+      height: 82%;
+      border-radius: 50%;
+      border: 5px solid rgba(202, 52, 49, 0.75);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .coord-rank, .coord-file {
+      position: absolute;
+      font-size: 11px;
+      font-weight: 700;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .coord-rank { top: 3px; left: 4px; }
+    .coord-file { bottom: 2px; right: 4px; }
+    .sq.light .coord-rank, .sq.light .coord-file { color: var(--dark-sq); }
+    .sq.dark .coord-rank, .sq.dark .coord-file { color: var(--light-sq); }
+
+    .badge {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    /* Hint / Best Move SVG Arrow */
+    .arrow-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      flex: 1;
+      background: var(--side-bg);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 260px;
+    }
+    .sidebar h2 { font-size: 20px; }
+    .coach-card {
+      background: var(--card-bg);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .coach-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .coach-desc { font-size: 13px; color: var(--text-light); }
+
+    .history-title { font-size: 14px; color: var(--text-muted); font-weight: 700; }
+    .history {
+      background: var(--card-bg);
+      border-radius: 8px;
+      padding: 10px;
+      flex: 1;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .btn-row { display: flex; gap: 8px; }
+    button {
+      flex: 1;
+      padding: 11px;
+      border: none;
+      border-radius: 8px;
+      background: var(--btn-bg);
+      color: var(--text-light);
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--btn-hover); }
+    button.primary { background: #81b64c; color: #fff; }
+    button.primary:hover { background: #6fa13e; }
+
+    .gameover-banner {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 10;
+      font-size: 32px;
+      font-weight: 800;
+      color: #fff;
+      text-align: center;
+      padding: 20px;
+    }
+    .gameover-banner.show { display: flex; }
+
+    @media (max-width: 860px) {
+      .app { flex-direction: column; align-items: center; }
+      .eval-bar { width: 100%; max-width: 560px; height: 22px; flex-direction: row; }
+      .eval-fill { height: 100%; width: 50%; transition: width 0.3s ease; }
+      .eval-text { top: 2px !important; bottom: auto !important; }
+      .board-wrap { width: min(92vw, 520px); height: min(92vw, 520px); }
+      .sq { font-size: clamp(30px, 8.5vw, 50px); }
+      .sidebar { width: 100%; max-width: 520px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="eval-bar" id="evalBar">
+      <div class="eval-text top" id="evalTop"></div>
+      <div class="eval-fill" id="evalFill"></div>
+      <div class="eval-text bottom" id="evalBottom">0.0</div>
+    </div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+      <svg class="arrow-layer" id="arrowLayer" viewBox="0 0 560 560"></svg>
+      <div class="gameover-banner" id="gameoverBanner"></div>
+    </div>
+
+    <div class="sidebar">
+      <h2>Shaxmat Trenajor</h2>
+      <div class="coach-card">
+        <div class="coach-title" id="coachTitle" style="color:#81b64c">Trenajor tayyor!</div>
+        <div class="coach-desc" id="coachDesc">Oq donani tanlab yuring — har yurishingizga baho beraman.</div>
+      </div>
+
+      <div class="history-title">Yurishlar tarixi</div>
+      <div class="history" id="history"></div>
+
+      <div class="btn-row">
+        <button id="btnUndo">Orqaga</button>
+        <button id="btnHint">Maslahat</button>
+      </div>
+      <button class="primary" id="btnNew">Yangi o'yin</button>
+    </div>
+  </div>
+
+  <script>
+    const FILES = "abcdefgh";
+    const UNICODE = {
+      K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
+      k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"
+    };
+    const VALUES = {
+      p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000,
+      P: -100, N: -320, B: -330, R: -500, Q: -900, K: -20000
+    };
+    const BADGE_COLORS = {
+      Best: "#81b64c", Good: "#96bc69", Inaccuracy: "#f0c15c", Mistake: "#e69138", Blunder: "#ca3431"
+    };
+    const BADGE_SYMBOLS = {
+      Best: "★", Good: "✓", Inaccuracy: "?!", Mistake: "?", Blunder: "??"
+    };
+
+    const INIT = [
+      "RNBQKBNR",
+      "PPPPPPPP",
+      "........",
+      "........",
+      "........",
+      "........",
+      "pppppppp",
+      "rnbqkbnr"
+    ];
+
+    let board = [];
+    let history = [];
+    let selected = null;
+    let lastMove = null;
+    let turn = "white";
+    let gameOver = false;
+    let badge = null; // { r, c, label }
+    let arrow = null; // [[r1,c1],[r2,c2]]
+
+    const isWhite = p => p !== "." && p === p.toLowerCase();
+    const isBlack = p => p !== "." && p === p.toUpperCase();
+    const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+    const cloneBoard = b => b.map(row => row.slice());
+    const moveStr = m => `${FILES[m[0][1]]}${8 - m[0][0]}${FILES[m[1][1]]}${8 - m[1][0]}`;
+
+    function hasKing(b, side) {
+      const target = side === "white" ? "k" : "K";
+      return b.some(row => row.includes(target));
+    }
+
+    function generateMoves(b, side) {
+      const moves = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const piece = b[r][c];
+          if (piece === ".") continue;
+          if (side === "white" && !isWhite(piece)) continue;
+          if (side === "black" && !isBlack(piece)) continue;
+
+          const p = piece.toLowerCase();
+          if (p === "p") {
+            const d = side === "white" ? -1 : 1;
+            const start = side === "white" ? 6 : 1;
+            const nr = r + d;
+            if (inBounds(nr, c) && b[nr][c] === ".") {
+              moves.push([[r, c], [nr, c]]);
+              const nr2 = r + 2 * d;
+              if (r === start && b[nr2][c] === ".") moves.push([[r, c], [nr2, c]]);
+            }
+            for (const dc of [-1, 1]) {
+              const nc = c + dc;
+              if (inBounds(nr, nc) && b[nr][nc] !== ".") {
+                if ((side === "white" && isBlack(b[nr][nc])) || (side === "black" && isWhite(b[nr][nc]))) {
+                  moves.push([[r, c], [nr, nc]]);
+                }
+              }
+            }
+          } else if (p === "n") {
+            const offs = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+            for (const [dr, dc] of offs) {
+              const nr = r + dr, nc = c + dc;
+              if (inBounds(nr, nc)) {
+                const t = b[nr][nc];
+                if (t === "." || (side === "white" && isBlack(t)) || (side === "black" && isWhite(t))) {
+                  moves.push([[r, c], [nr, nc]]);
+                }
+              }
+            }
+          } else if (p === "b" || p === "r" || p === "q") {
+            const dirs = [];
+            if (p === "b" || p === "q") dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+            if (p === "r" || p === "q") dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+            for (const [dr, dc] of dirs) {
+              let nr = r + dr, nc = c + dc;
+              while (inBounds(nr, nc)) {
+                const t = b[nr][nc];
+                if (t === ".") moves.push([[r, c], [nr, nc]]);
+                else {
+                  if ((side === "white" && isBlack(t)) || (side === "black" && isWhite(t))) {
+                    moves.push([[r, c], [nr, nc]]);
+                  }
+                  break;
+                }
+                nr += dr; nc += dc;
+              }
+            }
+          } else if (p === "k") {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (!dr && !dc) continue;
+                const nr = r + dr, nc = c + dc;
+                if (inBounds(nr, nc)) {
+                  const t = b[nr][nc];
+                  if (t === "." || (side === "white" && isBlack(t)) || (side === "black" && isWhite(t))) {
+                    moves.push([[r, c], [nr, nc]]);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      return moves;
+    }
+
+    function makeMove(b, m) {
+      const nb = cloneBoard(b);
+      let piece = nb[m[0][0]][m[0][1]];
+      nb[m[0][0]][m[0][1]] = ".";
+      if (piece === "p" && m[1][0] === 0) piece = "q";
+      if (piece === "P" && m[1][0] === 7) piece = "Q";
+      nb[m[1][0]][m[1][1]] = piece;
+      return nb;
+    }
+
+    function evaluate(b) {
+      let score = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = b[r][c];
+          if (p !== ".") {
+            score += VALUES[p];
+            if (r >= 2 && r <= 5 && c >= 2 && c <= 5) score += isWhite(p) ? 18 : -18;
+          }
+        }
+      }
+      return score;
+    }
+
+    function minimax(b, depth, alpha, beta, maxWhite) {
+      if (depth === 0 || !hasKing(b, "white") || !hasKing(b, "black")) {
+        return { score: evaluate(b), move: null };
+      }
+      const side = maxWhite ? "white" : "black";
+      const moves = generateMoves(b, side);
+      if (!moves.length) return { score: evaluate(b), move: null };
+
+      moves.sort((a, c) => (b[a[1][0]][a[1][1]] === "." ? 0 : -1) - (b[c[1][0]][c[1][1]] === "." ? 0 : -1));
+      let bestMove = moves[0];
+
+      if (maxWhite) {
+        let best = -Infinity;
+        for (const m of moves) {
+          const res = minimax(makeMove(b, m), depth - 1, alpha, beta, false).score;
+          if (res > best) { best = res; bestMove = m; }
+          alpha = Math.max(alpha, best);
+          if (beta <= alpha) break;
+        }
+        return { score: best, move: bestMove };
+      } else {
+        let best = Infinity;
+        for (const m of moves) {
+          const res = minimax(makeMove(b, m), depth - 1, alpha, beta, true).score;
+          if (res < best) { best = res; bestMove = m; }
+          beta = Math.min(beta, best);
+          if (beta <= alpha) break;
+        }
+        return { score: best, move: bestMove };
+      }
+    }
+
+    function gradeMove(before, move) {
+      const best = minimax(before, 2, -Infinity, Infinity, true);
+      const after = makeMove(before, move);
+      const playerScore = minimax(after, 1, -Infinity, Infinity, false).score;
+      const loss = best.score - playerScore;
+      let label = "Best";
+      if (sameMove(move, best.move) || loss <= 15) label = "Best";
+      else if (loss <= 60) label = "Good";
+      else if (loss <= 150) label = "Inaccuracy";
+      else if (loss <= 300) label = "Mistake";
+      else label = "Blunder";
+      return { label, bestMove: best.move, loss: Math.round(loss) };
+    }
+
+    const sameMove = (a, b) => a && b && a[0][0] === b[0][0] && a[0][1] === b[0][1] && a[1][0] === b[1][0] && a[1][1] === b[1][1];
+
+    function setCoach(title, desc, color) {
+      const t = document.getElementById("coachTitle");
+      t.textContent = title;
+      t.style.color = color;
+      document.getElementById("coachDesc").textContent = desc;
+    }
+
+    function updateEvalBar() {
+      const cp = evaluate(board);
+      const clamped = Math.max(-1000, Math.min(1000, cp));
+      const ratio = 50 + (clamped / 20);
+      const fill = document.getElementById("evalFill");
+      const top = document.getElementById("evalTop");
+      const bottom = document.getElementById("evalBottom");
+      if (window.innerWidth <= 860) {
+        fill.style.width = `${ratio}%`;
+        fill.style.height = "100%";
+      } else {
+        fill.style.height = `${ratio}%`;
+        fill.style.width = "100%";
+      }
+      const txt = (cp / 100 >= 0 ? "+" : "") + (cp / 100).toFixed(1);
+      if (cp >= 0) { bottom.textContent = txt; top.textContent = ""; }
+      else { top.textContent = txt; bottom.textContent = ""; }
+    }
+
+    function drawArrow() {
+      const svg = document.getElementById("arrowLayer");
+      svg.innerHTML = "";
+      if (!arrow) return;
+      const cell = 70;
+      const x1 = arrow[0][1] * cell + cell / 2;
+      const y1 = arrow[0][0] * cell + cell / 2;
+      const x2 = arrow[1][1] * cell + cell / 2;
+      const y2 = arrow[1][0] * cell + cell / 2;
+
+      svg.innerHTML = `
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="7" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#28b463" />
+          </marker>
+        </defs>
+        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
+              stroke="#28b463" stroke-width="8" stroke-linecap="round"
+              stroke-opacity="0.85" marker-end="url(#arrowhead)" />
+      `;
+    }
+
+    function renderHistory() {
+      const el = document.getElementById("history");
+      let html = "";
+      for (let i = 0; i < history.length; i += 2) {
+        const w = history[i].san;
+        const b = history[i + 1] ? history[i + 1].san : "";
+        html += `<div><strong>${i / 2 + 1}.</strong> &nbsp;${w.padEnd(6, " ")} &nbsp;${b}</div>`;
+      }
+      el.innerHTML = html || "<span style='color:#777'>Hali yurish yo'q</span>";
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function render() {
+      const boardEl = document.getElementById("board");
+      boardEl.innerHTML = "";
+      const legal = turn === "white" && !gameOver ? generateMoves(board, "white") : [];
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sq = document.createElement("div");
+          sq.className = "sq " + ((r + c) % 2 === 0 ? "light" : "dark");
+
+          if (lastMove && ((lastMove[0][0] === r && lastMove[0][1] === c) || (lastMove[1][0] === r && lastMove[1][1] === c))) {
+            sq.classList.add("last");
+          }
+          if (selected && selected[0] === r && selected[1] === c) {
+            sq.classList.add("selected");
+          }
+
+          if (c === 0) {
+            const rk = document.createElement("span");
+            rk.className = "coord-rank";
+            rk.textContent = 8 - r;
+            sq.appendChild(rk);
+          }
+          if (r === 7) {
+            const fl = document.createElement("span");
+            fl.className = "coord-file";
+            fl.textContent = FILES[c];
+            sq.appendChild(fl);
+          }
+
+          if (selected && legal.some(m => sameMove(m, [selected, [r, c]]))) {
+            const ind = document.createElement("div");
+            ind.className = board[r][c] === "." ? "dot" : "ring";
+            sq.appendChild(ind);
+          }
+
+          const p = board[r][c];
+          if (p !== ".") {
+            const sp = document.createElement("span");
+            sp.className = "piece " + (isWhite(p) ? "white" : "black");
+            sp.textContent = UNICODE[p];
+            sq.appendChild(sp);
+          }
+
+          if (badge && badge.r === r && badge.c === c) {
+            const bd = document.createElement("div");
+            bd.className = "badge";
+            bd.style.background = BADGE_COLORS[badge.label];
+            bd.textContent = BADGE_SYMBOLS[badge.label];
+            sq.appendChild(bd);
+          }
+
+          sq.addEventListener("click", () => onSquareClick(r, c, legal));
+          boardEl.appendChild(sq);
+        }
+      }
+
+      drawArrow();
+      updateEvalBar();
+      renderHistory();
+
+      const banner = document.getElementById("gameoverBanner");
+      if (gameOver) {
+        banner.textContent = !hasKing(board, "black") ? "Siz yutdingiz! 🎉" : "AI yutdi!";
+        banner.classList.add("show");
+      } else {
+        banner.classList.remove("show");
+      }
+    }
+
+    function onSquareClick(r, c, legal) {
+      if (gameOver || turn !== "white") return;
+
+      if (!selected) {
+        if (isWhite(board[r][c])) {
+          selected = [r, c];
+          render();
+        }
+        return;
+      }
+
+      const move = [selected, [r, c]];
+      if (legal.some(m => sameMove(m, move))) {
+        const g = gradeMove(board, move);
+        history.push({ board: cloneBoard(board), move, san: moveStr(move) });
+        board = makeMove(board, move);
+        lastMove = move;
+        selected = null;
+        badge = { r: move[1][0], c: move[1][1], label: g.label };
+        arrow = (g.label === "Best" || g.label === "Good") ? null : g.bestMove;
+
+        setCoach(
+          `${BADGE_SYMBOLS[g.label]} ${g.label}: ${moveStr(move)}`,
+          (g.label === "Best" || g.label === "Good")
+            ? "Zo'r yurish! Davom eting."
+            : `Yaxshiroq variant: ${moveStr(g.bestMove)} (-${g.loss})`,
+          BADGE_COLORS[g.label]
+        );
+
+        if (!hasKing(board, "black")) {
+          gameOver = true;
+          render();
+          return;
+        }
+
+        turn = "black";
+        render();
+
+        setTimeout(() => {
+          const ai = minimax(board, 3, -Infinity, Infinity, false);
+          if (ai.move) {
+            history.push({ board: cloneBoard(board), move: ai.move, san: moveStr(ai.move) });
+            board = makeMove(board, ai.move);
+            lastMove = ai.move;
+          }
+          if (!hasKing(board, "white")) gameOver = true;
+          turn = "white";
+          render();
+        }, 250);
+      } else if (isWhite(board[r][c])) {
+        selected = [r, c];
+        render();
+      } else {
+        selected = null;
+        render();
+      }
+    }
+
+    function resetGame() {
+      board = INIT.map(r => r.split(""));
+      history = [];
+      selected = null;
+      lastMove = null;
+      turn = "white";
+      gameOver = false;
+      badge = null;
+      arrow = null;
+      setCoach("Trenajor tayyor!", "Oq donani tanlab yuring — har yurishingizga baho beraman.", "#81b64c");
+      render();
+    }
+
+    document.getElementById("btnNew").addEventListener("click", resetGame);
+
+    document.getElementById("btnUndo").addEventListener("click", () => {
+      if (history.length < 2 || gameOver) return;
+      history.pop();
+      const prev = history.pop();
+      board = cloneBoard(prev.board);
+      lastMove = history.length ? history[history.length - 1].move : null;
+      selected = null;
+      badge = null;
+      arrow = null;
+      turn = "white";
+      setCoach("Orqaga qaytildi", "Boshqa yurish sinab ko'ring.", "#aaa");
+      render();
+    });
+
+    document.getElementById("btnHint").addEventListener("click", () => {
+      if (gameOver || turn !== "white") return;
+      const best = minimax(board, 2, -Infinity, Infinity, true);
+      if (best.move) {
+        arrow = best.move;
+        setCoach(`Maslahat: ${moveStr(best.move)}`, "Yashil strelka bo'yicha yuring.", "#28b463");
+        render();
+      }
+    });
+
+    window.addEventListener("resize", updateEvalBar);
+    resetGame();
+  </script>
+</body>
+</html>
